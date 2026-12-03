@@ -3,7 +3,6 @@ import dotenv from "dotenv";
 dotenv.config();
 
 export const IS_CLOUD = process.env.CLOUD === "true";
-export const DEPLOYMENT = process.env.DEPLOYMENT;
 export const DISABLE_SIGNUP = process.env.DISABLE_SIGNUP === "true";
 export const DISABLE_TELEMETRY = process.env.DISABLE_TELEMETRY === "true";
 export const LITE_DASHBOARD = process.env.LITE_DASHBOARD === "true";
@@ -15,6 +14,12 @@ export const MAPBOX_TOKEN = process.env.MAPBOX_TOKEN;
 // export const TRIAL_EVENT_LIMIT = 100000;
 
 export const DEFAULT_EVENT_LIMIT = 3_000;
+
+// Rybbit Cloud stopped offering the free plan on this date. Sites created before it keep
+// the legacy free tier (DEFAULT_EVENT_LIMIT); sites created on or after it collect nothing
+// until their organization starts a trial or paid plan. Compared against the "YYYY-MM-DD"
+// prefix of sites.created_at.
+export const FREE_PLAN_CUTOFF_DATE = "2026-02-13";
 
 // Event types that count toward an organization's monthly usage limit.
 // Keep in sync with billing/usage docs; used by the usage cron and per-site usage endpoint.
@@ -83,15 +88,7 @@ export const APPSUMO_MEMBER_LIMITS: Record<string, number | null> = {
 };
 
 // AppSumo tier limits (lifetime plans with standard features)
-export const APPSUMO_TIER_LIMITS = {
-  "1": 20_000,
-  "2": 100_000,
-  "3": 250_000,
-  "4": 500_000,
-  "5": 1_000_000,
-  "6": 2_000_000,
-  "7": 3_000_000,
-} as const;
+export { APPSUMO_TIER_LIMITS } from "@rybbit/shared";
 
 // Monthly session replay limits per AppSumo tier (0 = replays not included)
 export const APPSUMO_REPLAY_LIMITS: Record<string, number> = {

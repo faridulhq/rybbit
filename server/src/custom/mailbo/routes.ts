@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { RouteAccess } from "../../lib/auth-middleware.js";
 import { getUserHasAdminAccessToSite } from "../../lib/auth-utils.js";
 import { getConfig, saveConfig } from "./config.js";
 import { testConnection } from "./mailboClient.js";
@@ -50,8 +51,12 @@ async function testMailboConfig(req: FastifyRequest<{ Params: { siteId: string }
   return reply.send(result);
 }
 
+// Each handler checks getUserHasAdminAccessToSite itself; "public" is the access
+// class upstream's route table uses for handlers that authenticate the caller.
+const selfAuthed = { config: { access: "public" as RouteAccess } };
+
 export default async function mailboRoutes(fastify: FastifyInstance) {
-  fastify.get("/mailbo/config/:siteId", getMailboConfig);
-  fastify.put("/mailbo/config/:siteId", updateMailboConfig);
-  fastify.post("/mailbo/config/:siteId/test", testMailboConfig);
+  fastify.get("/mailbo/config/:siteId", selfAuthed, getMailboConfig);
+  fastify.put("/mailbo/config/:siteId", selfAuthed, updateMailboConfig);
+  fastify.post("/mailbo/config/:siteId/test", selfAuthed, testMailboConfig);
 }

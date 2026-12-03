@@ -1,14 +1,14 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { availableComparisonModes, getAbsoluteBounds, resolveComparison } from "@/lib/time";
+import { availableComparisonModes, resolveComparison } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown } from "lucide-react";
 import { useExtracted } from "next-intl";
 import { useState } from "react";
-import { describeBounds, rangeFieldsForTime, timeFromRangeFields } from "./rangeFields";
+import { describeComparisonWindow, rangeFieldsForTime, timeFromRangeFields } from "./rangeFields";
 import { Comparison, ComparisonMode, Time } from "./types";
 
 type CustomFields = { startDate: string; endDate: string };
@@ -60,17 +60,7 @@ export function ComparisonSelect({
     none: t("No comparison"),
   };
 
-  // "Mar 8 – Mar 14" says nothing useful when the window is a year back, so the
-  // year is named whenever it differs from the period being compared.
-  const describe = (target: Time | null) => {
-    const bounds = target && getAbsoluteBounds(target, zone);
-    const label = describeBounds(bounds ?? null);
-    const current = getAbsoluteBounds(time, zone);
-    if (!bounds || !label || !current) return label;
-
-    const year = bounds.end.minus({ minutes: 1 }).year;
-    return year === current.end.minus({ minutes: 1 }).year ? label : `${label}, ${year}`;
-  };
+  const describe = (target: Time | null) => describeComparisonWindow(target, time, zone);
 
   const resolvedRange = describe(resolved);
 
@@ -116,7 +106,7 @@ export function ComparisonSelect({
                 onClick={() => selectMode(mode)}
                 aria-pressed={selected}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800",
+                  "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-750",
                   selected && "font-medium"
                 )}
               >
@@ -129,23 +119,21 @@ export function ComparisonSelect({
 
               {mode === "custom" && selected && (
                 <div className="flex gap-1.5 px-2 pb-2 pt-1">
-                  <Input
-                    type="date"
-                    inputSize="sm"
+                  <DatePicker
+                    size="sm"
                     aria-label={t("Comparison start date")}
                     value={customFields.startDate}
                     max={maxDate}
-                    onChange={event => editCustom("startDate", event.target.value)}
-                    className="min-w-0 flex-1"
+                    onChange={value => editCustom("startDate", value)}
+                    className="flex-1"
                   />
-                  <Input
-                    type="date"
-                    inputSize="sm"
+                  <DatePicker
+                    size="sm"
                     aria-label={t("Comparison end date")}
                     value={customFields.endDate}
                     max={maxDate}
-                    onChange={event => editCustom("endDate", event.target.value)}
-                    className="min-w-0 flex-1"
+                    onChange={value => editCustom("endDate", value)}
+                    className="flex-1"
                   />
                 </div>
               )}

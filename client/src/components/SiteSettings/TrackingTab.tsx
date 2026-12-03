@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 
 import { updateSiteConfig, SiteResponse } from "@/api/admin/endpoints";
 import { useGetSitesFromOrg } from "@/api/admin/hooks/useSites";
-import { planIncludesReplay } from "@/lib/subscription/planUtils";
+import { planIncludesReplay, planIncludesStandardFeatures } from "@/lib/subscription/planUtils";
 import { useStripeSubscription } from "@/lib/subscription/useStripeSubscription";
 import { Badge } from "@/components/ui/badge";
 import { IS_CLOUD } from "@/lib/const";
@@ -53,6 +53,7 @@ export function TrackingTab({
     trackErrors: siteMetadata.trackErrors || false,
     trackOutbound: siteMetadata.trackOutbound ?? true,
     trackUrlParams: siteMetadata.trackUrlParams ?? true,
+    trackUrlFragments: siteMetadata.trackUrlFragments ?? false,
     trackInitialPageView: siteMetadata.trackInitialPageView ?? true,
     trackSpaNavigation: siteMetadata.trackSpaNavigation ?? true,
     trackButtonClicks: siteMetadata.trackButtonClicks ?? false,
@@ -121,12 +122,7 @@ export function TrackingTab({
 
   const sessionReplayDisabled = !planIncludesReplay(effectiveSubscription) && IS_CLOUD;
 
-  const standardFeaturesDisabled =
-    !effectiveSubscription?.planName.includes("custom") &&
-    !effectiveSubscription?.planName.includes("standard") &&
-    !effectiveSubscription?.planName.includes("pro") &&
-    !effectiveSubscription?.planName.includes("appsumo") &&
-    IS_CLOUD;
+  const standardFeaturesDisabled = !planIncludesStandardFeatures(effectiveSubscription) && IS_CLOUD;
 
   const analyticsToggles: ToggleConfig[] = [
     // Hide the replay toggle for AppSumo tiers without replays (1-3); tiers 4-7 include them
@@ -181,6 +177,17 @@ export function TrackingTab({
             key: "trackUrlParams",
             enabledMessage: t("URL parameters tracking enabled"),
             disabledMessage: t("URL parameters tracking disabled"),
+          } as ToggleConfig,
+          {
+            id: "trackUrlFragments",
+            label: t("Track URL fragments"),
+            description: t(
+              "Keep fragments such as #shipping in page paths to track checkout stages or tabs separately"
+            ),
+            value: toggleStates.trackUrlFragments,
+            key: "trackUrlFragments",
+            enabledMessage: t("URL fragment tracking enabled"),
+            disabledMessage: t("URL fragment tracking disabled"),
           } as ToggleConfig,
         ]
       : []),

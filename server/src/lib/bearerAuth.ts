@@ -65,6 +65,12 @@ export interface BearerIdentity {
   /** null = unrestricted (legacy key / full OAuth grant); enforced by callers. */
   statements: ScopeStatements | null;
   /**
+   * Set when the credential is an OAuth access token rather than an API key.
+   * A token belongs to a third-party client someone clicked "Allow" for, so it
+   * never reaches the session-only surfaces, however broad its grant.
+   */
+  oauth?: true;
+  /**
    * The rate-limit outcome for this request, carried so callers can report the
    * remaining budget in response headers. Present on rate_limited identities
    * too — that is where the retry-after comes from.
@@ -110,13 +116,21 @@ async function applyRateLimit(identity: BearerIdentity, deps: BearerResolverDeps
   return { ...identity, rateLimit: decision };
 }
 
+// API keys are a prefix plus letters (prefixes allow only [A-Za-z0-9_-]), so a
+// dotted token is a JWT access token and can skip the API-key lookup.
+function looksLikeJwt(token: string): boolean {
+  return token.split(".").length === 3;
+}
+
 export async function resolveBearerIdentity(token: string, deps: BearerResolverDeps): Promise<BearerIdentity> {
   let verifyError = false;
   let verification: ApiKeyVerification | null = null;
-  try {
-    verification = await deps.verifyApiKey(token);
-  } catch {
-    verifyError = true;
+  if (!looksLikeJwt(token)) {
+    try {
+      verification = await deps.verifyApiKey(token);
+    } catch {
+      verifyError = true;
+    }
   }
 
   if (verification?.valid && verification.key?.referenceId) {
@@ -148,6 +162,7 @@ export async function resolveBearerIdentity(token: string, deps: BearerResolverD
         status: "valid",
         userId: oauth.userId as string,
         statements: parseOAuthScopes(typeof oauth.scopes === "string" ? oauth.scopes : null),
+        oauth: true,
       },
       deps
     );

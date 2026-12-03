@@ -14,8 +14,8 @@ export const customerLogos: CustomerLogo[] = [
   { src: "/logos/texas-instruments.svg", alt: "Texas Instruments", width: 120, className: whiteSvgLogo },
   { src: "/logos/govuk-logo.svg", alt: "GOV.UK", width: 120, className: whiteSvgLogo },
   { src: "/logos/royalcaribbean.svg", alt: "Royal Caribbean", width: 120, className: whiteSvgLogo },
-  { src: "/logos/netapp.svg", alt: "NetApp", width: 120, className: whiteSvgLogo },
-  { src: "/logos/obelinf.svg", alt: "Obelinf", width: 120, className: whiteSvgLogo, href: "https://obelinf.com" },
+  { src: "/logos/deloitte.svg", alt: "Deloitte", width: 120, className: whiteSvgLogo },
+  { src: "/logos/netapp.svg", alt: "Netapp", width: 120, className: whiteSvgLogo },
   { src: "/logos/op.svg", alt: "OP.GG", width: 120, className: whiteSvgLogo },
   {
     src: "/logos/automatio.webp",
