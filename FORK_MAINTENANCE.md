@@ -165,7 +165,7 @@ update is archaeology.
 - `./deploy.sh [tag]` (default tag `heatmap`) — rsyncs source to ssh host `faridul`, builds
   client+backend Docker images there, rolls only backend+client (DB + caddy untouched), health-checks.
 - Rollback: on the server restore a `docker-compose.override.yml.bak-*` then
-  `docker compose up -d --no-deps backend client`.
+  `sudo docker compose up -d --no-deps backend client`.
 - GitHub push and server deploy are **separate** explicit steps. Commit only when asked.
 
 ### After each deploy: preserve the outgoing images (they are your rollback)
@@ -176,11 +176,11 @@ so a routine `docker image prune` / `docker system prune` would silently destroy
 rollback path. Instead, tag them:
 
 ```bash
-docker images -f dangling=true          # the outgoing release
-docker tag <backend-id> ghcr.io/rybbit-io/rybbit-backend:pre-vX.Y.Z
-docker tag <client-id>  ghcr.io/rybbit-io/rybbit-client:pre-vX.Y.Z
+sudo docker images -f dangling=true     # the outgoing release
+sudo docker tag <backend-id> ghcr.io/rybbit-io/rybbit-backend:pre-vX.Y.Z
+sudo docker tag <client-id>  ghcr.io/rybbit-io/rybbit-client:pre-vX.Y.Z
 # roll back by pointing docker-compose.override.yml at :pre-vX.Y.Z, then
-#   docker compose up -d --no-deps backend client
+#   sudo docker compose up -d --no-deps backend client
 ```
 
 Currently tagged: **`:pre-v280`** (the v2.7.0 images, i.e. the state before the v2.8.0 upgrade) and
@@ -191,7 +191,7 @@ runs `npm run db:migrate` on every backend start, so a deploy applies them. The 
 up" rule is therefore satisfied *before* running `deploy.sh`:
 
 ```bash
-ssh faridul 'cd /home/faridul/rybbit && docker compose exec -T postgres \
+ssh -t faridul 'cd /home/faridul/rybbit && sudo docker compose exec -T postgres \
   pg_dump -U frog -d analytics --clean --if-exists | gzip > /home/faridul/backups/analytics-pre-vX.Y.Z-$(date +%Y%m%d-%H%M%S).sql.gz'
 ```
 

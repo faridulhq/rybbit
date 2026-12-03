@@ -205,15 +205,15 @@ the `heatmap` tag, so the previous release becomes dangling the moment you build
 hunting dangling IDs afterwards is guesswork, and a stray `docker image prune` destroys them.
 
 ```bash
-ssh faridul 'docker images --format "{{.Repository}}:{{.Tag}} {{.ID}}" | grep -E "rybbit-(backend|client):heatmap"'
-ssh faridul 'docker tag <backend-id> ghcr.io/rybbit-io/rybbit-backend:pre-v280
-             docker tag <client-id>  ghcr.io/rybbit-io/rybbit-client:pre-v280'
+ssh -t faridul 'sudo docker images --format "{{.Repository}}:{{.Tag}} {{.ID}}" | grep -E "rybbit-(backend|client):heatmap"'
+ssh -t faridul 'sudo docker tag <backend-id> ghcr.io/rybbit-io/rybbit-backend:pre-v280
+             sudo docker tag <client-id>  ghcr.io/rybbit-io/rybbit-client:pre-v280'
 ```
 
 **7c — back up Postgres** (migrations run on the next backend start):
 
 ```bash
-ssh faridul 'mkdir -p /home/faridul/backups && cd /home/faridul/rybbit && docker compose exec -T postgres \
+ssh -t faridul 'mkdir -p /home/faridul/backups && cd /home/faridul/rybbit && sudo docker compose exec -T postgres \
   pg_dump -U frog -d analytics --clean --if-exists | gzip \
   > /home/faridul/backups/analytics-pre-vXYZ-$(date +%Y%m%d-%H%M%S).sql.gz'
 ```
@@ -234,7 +234,7 @@ git tag -a deployed/$NEW -m "known-good, deployed" && git push origin deployed/$
 (kills the `pre-v*` rollbacks) and **never prune volumes** (that is Postgres + ClickHouse data):
 
 ```bash
-ssh faridul 'docker builder prune -af && df -h / | tail -1'
+ssh -t faridul 'sudo docker builder prune -af && df -h / | tail -1'
 ```
 
 Finally, update `CUSTOMIZATIONS.md` with any new conflict point, and bump the anchor + image tag
@@ -273,11 +273,11 @@ settings tab.
 
 ### Rollback
 ```bash
-ssh faridul 'cd /home/faridul/rybbit && sed -i "s/:heatmap/:pre-v280/" docker-compose.override.yml \
-  && docker compose up -d --no-deps backend client'
+ssh -t faridul 'cd /home/faridul/rybbit && sed -i "s/:heatmap/:pre-v280/" docker-compose.override.yml \
+  && sudo docker compose up -d --no-deps backend client'
 ```
 Postgres restore (only if a migration actually broke something):
-`zcat <backup>.sql.gz | docker compose exec -T postgres psql -U frog -d analytics`
+`zcat <backup>.sql.gz | sudo docker compose exec -T postgres psql -U frog -d analytics`
 
 ---
 
