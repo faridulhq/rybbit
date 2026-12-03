@@ -49,7 +49,6 @@ export function OperatorPopover({
     <Popover open={open} onOpenChange={setOpen} modal={modal}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent className="w-56 p-0" align="start">
-        <div className="px-3 pt-3 pb-1 text-sm font-medium">{t("Operator")}</div>
         <div className="flex flex-col py-1">
           {operatorOptions.map(option => {
             const isSelected = option.value === filter.type;
@@ -59,8 +58,8 @@ export function OperatorPopover({
                 type="button"
                 onClick={() => handleSelect(option.value as FilterType)}
                 className={cn(
-                  "text-left px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800",
-                  isSelected && "bg-neutral-100 dark:bg-neutral-800"
+                  "text-left px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-750",
+                  isSelected && "bg-neutral-100 dark:bg-neutral-750"
                 )}
               >
                 {getOperatorMenuLabel(option.value as FilterType, isNumeric)}

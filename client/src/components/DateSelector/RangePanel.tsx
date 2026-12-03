@@ -12,8 +12,8 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from "@/components/ui/command";
+import { DateInput, TimeInput } from "@/components/ui/date-picker";
 import useMediaQuery from "@/components/ui/hooks/useMediaQuery";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { timezones } from "@/lib/dateTimeUtils";
 import { getDashboardTimeForRange, type DashboardDefaultTimeRange } from "@/lib/defaultTimeRange";
@@ -173,7 +173,7 @@ export function RangePanel({
   return (
     <div className="flex flex-col">
       <div className="flex flex-col md:flex-row">
-        <div className="w-full border-b border-neutral-150 md:w-[190px] md:shrink-0 md:border-b-0 md:border-r dark:border-neutral-800">
+        <div className="w-full border-b border-neutral-150 md:w-[190px] md:shrink-0 md:border-b-0 md:border-r dark:border-neutral-700">
           <Command shouldFilter={false} defaultValue={defaultValue}>
             <CommandInput placeholder={t("Search, or type 14d, 6h")} value={query} onValueChange={setQuery} />
             {/* Capped so the rail ends level with the calendar column beside it
@@ -254,11 +254,14 @@ export function RangePanel({
             // it is read again once the breakpoint is known.
             key={months}
             mode="range"
+            // Passing `onSelect` is what makes `selected` controlled. Without it
+            // react-day-picker copies `selected` once on mount and then runs its
+            // own range logic on every click, so the highlighting drifted away
+            // from the draft that the bound fields (and Apply) actually read.
+            // The range it proposes is ignored: `pickDay` owns the two-click
+            // sequence. Disabled days never reach this.
             selected={selected}
-            onDayClick={(date, modifiers) => {
-              if (modifiers.disabled) return;
-              pickDay(fromCalendarDate(date));
-            }}
+            onSelect={(_range, triggerDate) => pickDay(fromCalendarDate(triggerDate))}
             defaultMonth={(selected?.to ? DateTime.fromJSDate(selected.to).startOf("month") : lastMonth)
               .minus({ months: months - 1 })
               .toJSDate()}
@@ -272,7 +275,7 @@ export function RangePanel({
             className="mx-auto p-0 md:mx-0"
           />
 
-          <div className="mt-3 hidden flex-col gap-2 border-t border-neutral-150 pt-3 md:flex dark:border-neutral-800">
+          <div className="mt-3 hidden flex-col gap-2 border-t border-neutral-150 pt-3 md:flex dark:border-neutral-700">
             <BoundRow
               label={t("From")}
               date={draft.fields.startDate}
@@ -297,7 +300,7 @@ export function RangePanel({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-150 px-3 py-2 dark:border-neutral-800">
+      <div className="flex flex-wrap items-center gap-2 border-t border-neutral-150 px-3 py-2 dark:border-neutral-700">
         {draft.invalid ? (
           <span className="mr-auto text-xs text-red-500 dark:text-red-400">
             {t("Enter a date range that ends after it starts, on or before today")}
@@ -400,8 +403,8 @@ function BoundRow({
       <span className="w-9 shrink-0 text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
         {label}
       </span>
-      <Input
-        type="date"
+      {/* Typeable fields without the native picker: the calendar above is the picker. */}
+      <DateInput
         inputSize="sm"
         aria-label={dateLabel}
         value={date}
@@ -409,8 +412,7 @@ function BoundRow({
         onChange={event => onDate(event.target.value)}
         className="min-w-0 flex-1"
       />
-      <Input
-        type="time"
+      <TimeInput
         inputSize="sm"
         aria-label={timeLabel}
         value={time}

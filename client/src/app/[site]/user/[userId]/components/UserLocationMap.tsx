@@ -5,7 +5,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
-import { cn } from "../../../../../lib/utils";
+import { cn, getCountryName } from "../../../../../lib/utils";
 import { Skeleton } from "../../../../../components/ui/skeleton";
 import { useConfigs } from "../../../../../lib/configs";
 import { buildMapStyleUrl, DARK_MAP_STYLE_ID, LIGHT_MAP_STYLE_ID } from "../../../../../lib/mapStyles";
@@ -24,7 +24,7 @@ export function UserLocationMap({ country, region, city, className }: UserLocati
   const { configs } = useConfigs();
   const { resolvedTheme } = useTheme();
 
-  const query = [city, region, country].filter(Boolean).join(", ");
+  const query = [city, region, getCountryName(country)].filter(Boolean).join(", ");
 
   const style = buildMapStyleUrl(
     resolvedTheme === "dark" ? DARK_MAP_STYLE_ID : LIGHT_MAP_STYLE_ID,
@@ -32,8 +32,8 @@ export function UserLocationMap({ country, region, city, className }: UserLocati
   );
 
   const { data: coordinates, isLoading } = useQuery({
-    queryKey: ["user-location-geocode", configs?.mapboxToken, query],
-    queryFn: () => geocodeUserLocation(configs!.mapboxToken, query),
+    queryKey: ["user-location-geocode", configs?.mapboxToken, query, country],
+    queryFn: () => geocodeUserLocation(configs!.mapboxToken, query, country),
     enabled: Boolean(configs?.mapboxToken && query),
     staleTime: 24 * 60 * 60 * 1000,
     retry: false,
@@ -103,12 +103,14 @@ interface MapboxGeocodingResponse {
   }>;
 }
 
-async function geocodeUserLocation(token: string, query: string): Promise<[number, number] | null> {
+async function geocodeUserLocation(token: string, query: string, country: string): Promise<[number, number] | null> {
   try {
     const params = new URLSearchParams({
       key: token,
       limit: "1",
     });
+
+    if (country) params.set("country", country.toLowerCase());
 
     const response = await fetch(
       `https://api.maptiler.com/geocoding/${encodeURIComponent(query)}.json?${params}`

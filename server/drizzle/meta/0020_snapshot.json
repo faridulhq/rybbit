@@ -1,5 +1,5 @@
 {
-  "id": "21259795-0b3b-4004-8e34-6be39dab0004",
+  "id": "0b0237da-9eb1-4b21-b26e-0db3bef8c568",
   "prevId": "7b3a6cd9-f9ab-4707-960c-ded6c41265a1",
   "version": "7",
   "dialect": "postgresql",
@@ -3771,20 +3771,6 @@
           "notNull": false,
           "default": false
         },
-        "enableHeatmaps": {
-          "name": "enableHeatmaps",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "heatmapSampleRate": {
-          "name": "heatmapSampleRate",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "default": 100
-        },
         "api_key": {
           "name": "api_key",
           "type": "text",
@@ -3807,6 +3793,12 @@
         "detected_platform": {
           "name": "detected_platform",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claim_expires_at": {
+          "name": "claim_expires_at",
+          "type": "timestamp",
           "primaryKey": false,
           "notNull": false
         }

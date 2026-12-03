@@ -1,5 +1,5 @@
 import { clickhouse } from "../client.js";
-import { execClickhouseInitStep } from "../initUtils.js";
+import { ensureUtcTimeColumns, execClickhouseInitStep } from "../initUtils.js";
 
 async function migrateSnapshotsTable() {
   // heatmap_snapshots v1 had no hostname column so its ORDER BY can't scope snapshots per
@@ -41,7 +41,7 @@ export async function initializeHeatmapTables() {
     `
       CREATE TABLE IF NOT EXISTS heatmap_events (
         site_id UInt16,
-        timestamp DateTime,
+        timestamp DateTime('UTC'),
         session_id String DEFAULT '',
         user_id String,
         identified_user_id String DEFAULT '',
@@ -71,6 +71,8 @@ export async function initializeHeatmapTables() {
       TTL toDateTime(timestamp) + INTERVAL 90 DAY
       `
   );
+  // Same UTC pinning upstream applies to its own tables (v2.10.0); heals tables created before it.
+  await ensureUtcTimeColumns("heatmap_events", [{ name: "timestamp", type: "DateTime('UTC')" }]);
 
   await migrateSnapshotsTable();
 
@@ -83,7 +85,7 @@ export async function initializeHeatmapTables() {
         hostname LowCardinality(String) DEFAULT '',
         pathname String,
         device_type LowCardinality(String) DEFAULT '',
-        captured_at DateTime DEFAULT now(),
+        captured_at DateTime('UTC') DEFAULT now(),
         page_width UInt16 DEFAULT 0,
         page_height UInt32 DEFAULT 0,
         viewport_width UInt16 DEFAULT 0,
@@ -96,4 +98,6 @@ export async function initializeHeatmapTables() {
       TTL toDateTime(captured_at) + INTERVAL 90 DAY
       `
   );
+  // DEFAULT is restated so the MODIFY cannot drop it: without it, rows would get captured_at = 1970 and the TTL would delete them.
+  await ensureUtcTimeColumns("heatmap_snapshots", [{ name: "captured_at", type: "DateTime('UTC') DEFAULT now()" }]);
 }

@@ -17,6 +17,16 @@ declare global {
   }
 }
 
+function hasOptedOut(optOutKey: string): boolean {
+  if (window.__RYBBIT_OPTOUT__) return true;
+  try {
+    return localStorage.getItem(optOutKey) !== null;
+  } catch {
+    // Storage is blocked (cookies disabled, sandboxed iframe): not opted out.
+    return false;
+  }
+}
+
 (async function () {
   // FlyingPress / delay-JS plugins re-inject the script without data-* and break
   // document.currentScript, so fall back to locating our tag by its attributes.
@@ -37,7 +47,7 @@ declare global {
   const optOutKey = `disable-${namespace}`;
 
   // Check if user has opted out
-  if (window.__RYBBIT_OPTOUT__ || localStorage.getItem(optOutKey) !== null) {
+  if (hasOptedOut(optOutKey)) {
     // Create no-op implementation
     window[namespace] = {
       pageview: () => {},
@@ -159,7 +169,7 @@ declare global {
   }
 
   // Create debounced pageview tracker
-  const trackPageview = () => tracker.trackPageview();
+  const trackPageview = () => tracker.trackPageviewIfUrlChanged();
   const debouncedTrackPageview =
     config!.debounceDuration > 0 ? debounce(trackPageview, config!.debounceDuration) : trackPageview;
 
@@ -255,13 +265,14 @@ declare global {
   // Initialize
   setupEventListeners();
 
-  // Setup cleanup on page unload
+  // Setup cleanup on page unload. Session replay is left running: it flushes
+  // itself on page hide, and beforeunload also fires for pages that stay (a
+  // cancelled leave prompt, a download link) or come back from the bfcache.
   window.addEventListener("beforeunload", () => {
     clickManager?.cleanup();
     copyManager?.cleanup();
-    heatmapManager?.cleanup();
-    heatmapSnapshotManager?.cleanup();
-    tracker.cleanup();
+    heatmapManager?.cleanup(); // CUSTOM
+    heatmapSnapshotManager?.cleanup(); // CUSTOM
   });
 
   // Track initial pageview if enabled
