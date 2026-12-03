@@ -84,8 +84,10 @@ git merge vX.Y.Z                             # merge the RELEASE TAG, not upstre
 #   → resolve conflicts. They cluster in files we edited in place.
 #     Use CUSTOMIZATIONS.md as the map of what to protect.
 
-cd server && npm run build                   # backend must compile (tsc)
-cd ../client && npm run build                # client must compile (next build)
+pnpm install --frozen-lockfile               # pnpm workspace since v2.10.0 (client, server, shared)
+pnpm --filter @rybbit/shared build && pnpm run build:server   # backend must compile (tsc)
+pnpm run build:client                        # client must compile (next build)
+#   → this is the short version; UPGRADE_PLAYBOOK.md has the tests, loss sweep and migration checks
 #   → smoke-test locally (see checklist below), THEN:
 
 git checkout my-main
@@ -187,12 +189,12 @@ Currently tagged: **`:pre-v280`** (the v2.7.0 images, i.e. the state before the 
 the older `:pre-v270`.
 
 **Postgres migrations are NOT a separate manual step on this stack** — `server/docker-entrypoint.sh`
-runs `npm run db:migrate` on every backend start, so a deploy applies them. The "reviewed + backed
-up" rule is therefore satisfied *before* running `deploy.sh`:
+runs `drizzle-kit migrate` on every backend start, so a deploy applies them. The "reviewed + backed
+up" rule is therefore satisfied *before* running `deploy.sh`, by one script (it also tags the rollback
+images above, and refuses to overwrite an existing tag):
 
 ```bash
-ssh -t faridul 'cd /home/faridul/rybbit && sudo docker compose exec -T postgres \
-  pg_dump -U frog -d analytics --clean --if-exists | gzip > /home/faridul/backups/analytics-pre-vX.Y.Z-$(date +%Y%m%d-%H%M%S).sql.gz'
+./pre-deploy.sh pre-vXYZ        # pre-v + the new version without dots, e.g. pre-v2100 for v2.10.0
 ```
 
 Note `deploy.sh` rsyncs to `rybbit-hm-build/` and only edits the live stack's
@@ -214,6 +216,9 @@ a full deploy leaves several GB). **Never prune volumes** — those are the Post
 | Pull an upstream release | **`UPGRADE_PLAYBOOK.md`**, start to finish |
 | Prove nothing was lost in a merge | `./verify-fork-intact.sh <old-tag> my-main` (on the `update/` branch, pre-merge) |
 | Prove the deploy is actually good | `./verify-deploy.sh` (26 prod checks) |
+| Tag rollback images + back up Postgres | `./pre-deploy.sh pre-vXYZ` (before `deploy.sh`) |
+| Check drizzle won't skip a new migration on prod | `./check-migration-order.sh deployed/<old-tag>` |
+| Rebuild the message catalogs after a merge | `./merge-messages.py <old-tag> <new-tag>` |
 | Add a new feature | New module in `server/src/custom/` or `client/src/custom/` + 1-line hook |
 | Edit an upstream file | Minimal diff, own commit, add to `CUSTOMIZATIONS.md` |
 | Update Rybbit "the easy way" | ❌ Do NOT run `update.sh` |
