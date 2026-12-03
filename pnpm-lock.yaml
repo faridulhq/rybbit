@@ -253,6 +253,9 @@ importers:
       rrweb-player:
         specifier: ^2.0.0-alpha.20
         version: 2.0.0-alpha.20
+      rrweb-snapshot:
+        specifier: 2.0.0-alpha.20
+        version: 2.0.0-alpha.20
       sql-formatter:
         specifier: ^15.7.2
         version: 15.7.2
