@@ -217,6 +217,7 @@ a full deploy leaves several GB). **Never prune volumes** — those are the Post
 | Prove nothing was lost in a merge | `./verify-fork-intact.sh <old-tag> my-main` (on the `update/` branch, pre-merge) |
 | Prove the deploy is actually good | `./verify-deploy.sh` (26 prod checks) |
 | Tag rollback images + back up Postgres | `./pre-deploy.sh pre-vXYZ` (before `deploy.sh`) |
+| Deploy + verify with one password prompt | `./ship.sh deployed/<old-tag>` (live-DB migration check → `deploy.sh` → `verify-deploy.sh`) |
 | Check drizzle won't skip a new migration on prod | `./check-migration-order.sh deployed/<old-tag>` |
 | Rebuild the message catalogs after a merge | `./merge-messages.py <old-tag> <new-tag>` |
 | Add a new feature | New module in `server/src/custom/` or `client/src/custom/` + 1-line hook |

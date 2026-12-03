@@ -12,7 +12,7 @@ LOCAL_REPO="$(cd "$(dirname "$0")" && pwd)"
 BUILD_DIR="/home/faridul/rybbit-hm-build"
 STACK_DIR="/home/faridul/rybbit"
 
-read -rsp "sudo password for $HOST: " PW || exit 1; echo
+PW="${SUDO_PW:-}"; [ -n "$PW" ] || { read -rsp "sudo password for $HOST: " PW || exit 1; echo; }
 remote() { ssh "$HOST" "$1" <<<"$PW"; }
 remote "sudo -S -p '' true" || { echo "sudo password was not accepted" >&2; exit 1; }
 
@@ -24,7 +24,12 @@ rsync -az --delete \
   "$LOCAL_REPO/" "$HOST:$BUILD_DIR/"
 
 echo "▶ [2/5] Build images IMAGE_TAG=$TAG on server (uses live .env for NEXT_PUBLIC_* build args)"
-remote "cp $STACK_DIR/.env $BUILD_DIR/.env && cd $BUILD_DIR && sudo -S -p '' env IMAGE_TAG=$TAG docker compose build client backend"
+# Build under a temporary tag and move :$TAG only after BOTH images built. Building straight over :$TAG
+# left the new backend under the live tag next to the old client when the client build failed (v2.10.0).
+remote "cp $STACK_DIR/.env $BUILD_DIR/.env && cd $BUILD_DIR && sudo -S -p '' env IMAGE_TAG=$TAG-next docker compose build client backend"
+for img in backend client; do
+  remote "sudo -S -p '' docker tag ghcr.io/rybbit-io/rybbit-$img:$TAG-next ghcr.io/rybbit-io/rybbit-$img:$TAG"
+done
 
 echo "▶ [3/5] Point live override at :$TAG (in-place tag bump; preserves env block e.g. GOOGLE_*)"
 ssh "$HOST" "cp $STACK_DIR/docker-compose.override.yml $STACK_DIR/docker-compose.override.yml.bak-$(date +%s) 2>/dev/null || true"

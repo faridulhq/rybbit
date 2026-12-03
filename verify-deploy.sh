@@ -17,7 +17,7 @@ fails=0
 pass() { printf "  ✓ %s\n" "$1"; }
 fail() { printf "  ✗ %s\n" "$1"; fails=$((fails + 1)); }
 
-read -rsp "sudo password for $HOST: " PW || exit 1; echo
+PW="${SUDO_PW:-}"; [ -n "$PW" ] || { read -rsp "sudo password for $HOST: " PW || exit 1; echo; }
 remote() { ssh "$HOST" "$1" <<<"$PW"; }
 remote "sudo -S -p '' true" || { echo "sudo password was not accepted" >&2; exit 1; }
 
@@ -26,6 +26,11 @@ for p in "" "/api/health"; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$URL$p")
   [ "$code" = "200" ] && pass "$URL$p -> 200" || fail "$URL$p -> $code (expected 200)"
 done
+
+echo "  running version vs this checkout (a green run against the OLD build is a false pass)"
+want=$(grep -m1 '"version"' server/package.json | sed -E 's/.*"([0-9][^"]*)".*/\1/')
+got=$(curl -s "$URL/api/version" | sed -E 's/.*"version":"([^"]*)".*/\1/')
+[ "$got" = "$want" ] && pass "live version $got matches this checkout" || fail "live version is '$got', this checkout is '$want' - the NEW build is NOT live"
 
 echo "▶ 2. Containers"
 ps_out=$(remote "cd $STACK && sudo -S -p '' docker compose ps --format '{{.Service}} {{.Status}}'")

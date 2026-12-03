@@ -16,11 +16,12 @@ Helper scripts (repo root), each automates a step that has gone wrong before:
 | `check-migration-order.sh deployed/$OLD` | 2, 7 | fails if drizzle would silently skip a new migration on prod |
 | `verify-fork-intact.sh $OLD my-main` | 5 | proves no line we added was lost |
 | `pre-deploy.sh $PRE` | 7b+7c | tags the outgoing images as the rollback, backs up Postgres |
-| `deploy.sh` | 7d | builds our source on the server and rolls backend + client |
-| `verify-deploy.sh` | 8 | 26 production checks |
+| `ship.sh deployed/$OLD` | 7d+8 | one password: live-DB migration check → `deploy.sh` → `verify-deploy.sh` |
+| `deploy.sh` | 7d | builds our source on the server (under a `-next` tag, moved to `:heatmap` only if both builds pass) and rolls backend + client |
+| `verify-deploy.sh` | 8 | 27 production checks, including "the live version is the one you just built" |
 
-`pre-deploy.sh`, `deploy.sh` and `verify-deploy.sh` ask for the server's sudo password. Claude cannot
-type it: **the user runs those three** (in Claude Code, prefix the command with `!`).
+`pre-deploy.sh` and `ship.sh` (and the two scripts it runs) ask for the server's sudo password. Claude cannot
+type it and must not ask for it: **the user runs them** (in Claude Code, prefix the command with `!`).
 
 ---
 
@@ -164,6 +165,13 @@ git diff --name-only --diff-filter=U ; echo "^ must be empty"
 
 ## 4. Build (pnpm workspace since v2.10.0 — run from the repo root)
 
+> **A local build is not proof. Do the clean-room build below.** After the npm→pnpm switch, the old
+> `client/node_modules` (458 real npm directories) survived `pnpm install`, so imports of packages we never
+> declared (our `HeatmapBackdrop.tsx` imports `rrweb-snapshot`, which was only a transitive dependency of
+> `rrweb-player`) still resolved locally and the build "passed" — then the Docker build, which starts clean and
+> installs with `--filter client...`, failed at deploy time. pnpm's layout is strict: **every package we import
+> must be declared in that package's own `package.json`.**
+
 ```bash
 pnpm install --frozen-lockfile        # same command the Dockerfiles run; PUPPETEER_SKIP_DOWNLOAD=true in a fresh clone
 pnpm --filter @rybbit/shared build
@@ -173,13 +181,28 @@ pnpm run build:client
 git checkout -- client/messages/      # the build rewrites the catalogs; this restores the STAGED resolution
 ```
 
-- `--frozen-lockfile` must pass: the Dockerfiles use it against upstream's `pnpm-lock.yaml`, so the fork
-  must **never** add a dependency to a `package.json` without regenerating the lockfile. Check:
-  `git diff $NEW -- package.json client/package.json server/package.json shared/package.json pnpm-lock.yaml` → empty.
+- `--frozen-lockfile` must pass: the Dockerfiles use it against upstream's `pnpm-lock.yaml`. The fork's one
+  declared dependency is `rrweb-snapshot` in `client/package.json` (+ its importer entry in the lockfile).
+  Check: `git diff $NEW -- package.json client/package.json server/package.json shared/package.json pnpm-lock.yaml`
+  shows only that (3 lockfile lines, 1 package.json line). If a merge conflicts there: take theirs, re-add the
+  line, run `pnpm install --lockfile-only`, and **revert any unrelated drift** it makes (v2.10.0: it bumped
+  `postcss 8.5.20 → 8.5.23` under `rrweb-snapshot`; both exist in the lock, so restore upstream's value).
+  Adding any other dependency the same way is allowed, but it is a conflict point — list it in `CUSTOMIZATIONS.md`.
 - Do **NOT** add `turbopack.root` / `outputFileTracingRoot` to `next.config.ts`: it re-homes
   `output: "standalone"` to `.next/standalone/client/server.js` and the container won't boot.
 - (Before v2.10.0 the client needed `@rybbit/shared` copied over npm's `file:` symlink. pnpm made that
   unnecessary; if a build ever fails with `Can't resolve '@rybbit/shared'`, that is the old fix.)
+- **Clean-room build (mandatory before 7a).** Mirrors what Docker does: a fresh checkout, a client-only
+  frozen install, then the client build. Use the scratchpad, not `/tmp`:
+  ```bash
+  git worktree add --detach <scratch>/clean-room HEAD       # HEAD must be the committed merge
+  cd <scratch>/clean-room && PUPPETEER_SKIP_DOWNLOAD=true pnpm --filter 'client...' install --frozen-lockfile \
+    && pnpm run build:client                                # must print "Compiled successfully" and "Done"
+  git worktree remove --force <scratch>/clean-room
+  ```
+  (Do the same with `--filter rybbit-backend...` / `pnpm run build:server` if server dependencies changed.
+  Or run `rm -rf node_modules */node_modules` in the main checkout first.) A `Module not found` here is almost
+  always an undeclared dependency.
 - The client build also extracts message keys. Compare against what is staged before discarding: keys
   the build drops are upstream strings our source no longer uses (e.g. `c7/Nan`, replaced by our MapTiler
   wording) and a key it adds only to non-`en` locales is `whseIp` — both pre-existing, not regressions.
@@ -291,11 +314,17 @@ overwrite an existing `:$PRE` tag and checks the dump isn't empty). **The user r
 ! ./pre-deploy.sh $PRE        # e.g. ./pre-deploy.sh pre-v2100
 ```
 
-**7d — deploy** (builds OUR source on the server; never `update.sh`). **The user runs it:**
+**7d + 8 — deploy and verify, one password.** Builds OUR source on the server (never `update.sh`). It first
+reads the **live database's** real migration high-water mark and re-runs `check-migration-order.sh` against it
+(a journal can be right and prod still differ), then `deploy.sh`, then `verify-deploy.sh`. **The user runs it:**
 
 ```bash
-! ./deploy.sh
+! ./ship.sh deployed/$OLD        # e.g. ./ship.sh deployed/v2.9.1
 ```
+
+(Separately: `! ./deploy.sh` then `! ./verify-deploy.sh`.) `deploy.sh` builds under `:heatmap-next` and moves
+`:heatmap` only after **both** images build, so a failed build leaves the live tag and containers untouched. If a
+deploy fails mid-way, check what is actually running — `curl -s $URL/api/version` — before reading any green check.
 
 **7e — verify** (see step 8) **then** set the anchor:
 
@@ -327,17 +356,19 @@ read the `.env.example` diff from step 0 and edit the live `.env` yourself if on
 ## 8. Post-deploy verification — run the script, don't eyeball it
 
 ```bash
-! ./verify-deploy.sh
+! ./verify-deploy.sh        # already run by ship.sh
 ```
 
-26 checks: public endpoints, container health, migration errors + applied count, **our** heatmap
+27 checks (the first new one: the live `/api/version` equals this checkout's version — a green run against the
+OLD build is a false pass; it happened at v2.10.0 when the deploy stopped at the client build): public endpoints, container health, migration errors + applied count, **our** heatmap
 columns, **our** ClickHouse tables and row counts, **every** custom route (a `404` means a route
 was lost in the merge — `403`/`401` is correct when unauthenticated), the three tracking-script
 customizations in the served bundle, live ingestion, and rollback images. Exits non-zero on
 failure and prints the rollback command.
 
 Also confirm the new migrations actually ran (the count in check 3 should rise by the number of new
-migrations) — a skipped migration produces no error.
+migrations; note the count before deploying — at v2.10.0 it was 25, so 31 after the 6 new ones) — a skipped
+migration produces no error.
 
 **A green health check is not verification.** `deploy.sh`'s own check only proves the client
 returns 200 — it cannot tell you a heatmap route vanished or the tracking script lost our
@@ -363,7 +394,8 @@ Postgres restore (only if a migration actually broke something):
 
 Merge:
 - [ ] no conflict markers; no unmerged paths
-- [ ] `pnpm install --frozen-lockfile` passes; no fork change to any `package.json`/lockfile
+- [ ] `pnpm install --frozen-lockfile` passes; the only fork change to `package.json`/lockfile is `rrweb-snapshot`
+- [ ] **clean-room build** (fresh worktree, `--filter 'client...'` frozen install, `build:client`) passes — a local build can pass on stale npm leftovers
 - [ ] `shared` → `server` → `client` all build; `tsc` clean both sides
 - [ ] `./verify-fork-intact.sh $OLD my-main` **on the `update/` branch** — every CHECK explained in writing
 - [ ] messages purely additive (exactly 1 "removed" line per locale); build churn discarded
@@ -385,8 +417,8 @@ Merge:
 Ship (order matters):
 - [ ] 7a merge `--no-ff` into `my-main` + push
 - [ ] 7b+7c `./pre-deploy.sh $PRE` (user) — images tagged **and** `pg_dump` written, **before** deploy
-- [ ] 7d `./deploy.sh` (user)
-- [ ] 8  `./verify-deploy.sh` (user) → all green; migration count rose by the number of new migrations
+- [ ] 7d+8 `./ship.sh deployed/$OLD` (user) → live-DB migration check OK, deploy completes, verify all green
+- [ ] `/api/version` is the new version; migration count rose by the number of new migrations
 - [ ] 7e tag + push `deployed/$NEW`; bump the anchor and image tags in `FORK_MAINTENANCE.md`
 - [ ] 7f `docker builder prune -af` only — never `image prune`, never volumes
 - [ ] browser pass: login, dashboard, Heatmaps Click tab, Goals traits, Mailbo tab, Globe
@@ -404,4 +436,8 @@ Ship (order matters):
   `config.access`; a new permission model; every ClickHouse `DateTime` pinned to UTC; a new command palette
   with its own `IS_CLOUD` gates; and a migration that drizzle would have **silently skipped** on prod.
   None of these produced a merge conflict except the first two — the tests and `check-migration-order.sh`
-  found the rest. Treat "no conflict" as meaning nothing.
+  found the rest. Treat "no conflict" as meaning nothing. **Deploy-time surprise:** the Docker client build failed
+  on `rrweb-snapshot` (an undeclared transitive import that only resolved locally because of stale npm
+  `node_modules`), after `deploy.sh` had already retagged the new backend over the live `:heatmap` tag. Fixes:
+  declare the dependency, clean-room build before shipping, `-next` tags in `deploy.sh`, and a live-version check
+  in `verify-deploy.sh`.

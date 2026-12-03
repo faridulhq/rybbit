@@ -15,7 +15,7 @@ BACKUPS="/home/faridul/backups"
 TAG="heatmap"
 IMAGES=(ghcr.io/rybbit-io/rybbit-backend ghcr.io/rybbit-io/rybbit-client)
 
-read -rsp "sudo password for $HOST: " PW || exit 1; echo
+PW="${SUDO_PW:-}"; [ -n "$PW" ] || { read -rsp "sudo password for $HOST: " PW || exit 1; echo; }
 remote() { ssh "$HOST" "$1" <<<"$PW"; }
 remote "sudo -S -p '' true" || { echo "sudo password was not accepted" >&2; exit 1; }
 
